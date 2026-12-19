@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HarmonySpace — Feng Shui Room Layout Planner</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            sage: {
+              50: '#f4f7f4',
+              100: '#e3ebe3',
+              200: '#c7d8c7',
+              300: '#a0bda0',
+              400: '#749b74',
+              500: '#547f54',
+              600: '#416541',
+              700: '#355135',
+              800: '#2d422d',
+              900: '#263726',
+            },
+            sand: {
+              50: '#faf8f5',
+              100: '#f2ece3',
+              200: '#e4d8c7',
+              300: '#d2bea2',
+              400: '#bc9f79',
+              500: '#aa8659',
+              600: '#936e45',
+            },
+            slatebase: {
+              850: '#1a2024',
+              900: '#13181b',
+              950: '#0d1113',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            serif: ['Georgia', 'Cambria', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth theme transitions */
+    * {
+      transition-property: background-color, border-color, color;
+      transition-duration: 200ms;
+      transition-timing-function: ease-in-out;
+    }
+
+    /* Exclude transform/position transitions on dragged items */
+    .no-transition {
+      transition: none !important;
+    }
+
+    /* Subtle grid pattern for the floor plan canvas */
+    .floor-grid-light {
+      background-image:
+        linear-gradient(to right, rgba(84, 127, 84, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(84, 127, 84, 0.12) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .floor-grid-dark {
+      background-image:
+        linear-gradient(to right, rgba(160, 189, 160, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(160, 189, 160, 0.08) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    /* Custom scrollbar for clean UI */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(116, 155, 116, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(116, 155, 116, 0.6);
+    }
+
+    /* Animated Chi flow dash */
+    @keyframes chiFlow {
+      to {
+        stroke-dashoffset: -36;
+      }
+    }
+    .chi-line {
+      stroke-dasharray: 10 8;
+      animation: chiFlow 1.8s linear infinite;
+    }
+
+    /* Furniture selection ring */
+    .furniture-selected {
+      box-shadow: 0 0 0 2.5px #aa8659, 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+    }
+    .dark .furniture-selected {
+      box-shadow: 0 0 0 2.5px #d2bea2, 0 10px 25px -5px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Prevent text selection while dragging */
+    .select-none-drag {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-sand-50 text-stone-800 dark:bg-slatebase-950 dark:text-stone-100 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slatebase-900/85 backdrop-blur-md border-b border-sand-200 dark:border-stone-800 px-4 sm:px-6 py-3">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-sage-600 dark:bg-sage-500 text-white flex items-center justify-center shadow-sm">
+          <!-- Yin Yang / Balance SVG -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3a4.5 4.5 0 0 0 0 9 4.5 4.5 0 0 1 0 9"></path>
+            <circle cx="12" cy="7.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="12" cy="16.5" r="1.2" fill="none"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight leading-none text-stone-900 dark:text-white">HarmonySpace</h1>
+          <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Feng Shui Room Layout Planner</p>
+        </div>
+      </div>
+
+      <!-- Center Quick Actions -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnAutoArrange" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 dark:bg-sage-600 dark:hover:bg-sage-500 text-white text-sm font-medium shadow-sm cursor-pointer active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+          </svg>
+          <span>Auto-Arrange</span>
+        </button>
+
+        <button id="btnRecommend" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-sm font-medium shadow-sm cursor-pointer active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/>
+          </svg>
+          <span>Recommend Placement</span>
+        </button>
+
+        <button id="btnGetAdvice" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sand-500 hover:bg-sand-600 text-white text-sm font-medium shadow-sm cursor-pointer active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 16v-4"/>
+            <path d="M12 8h.01"/>
+          </svg>
+          <span>Get Feng Shui Advice</span>
+        </button>
+      </div>
+
+      <!-- Right Controls: Theme Toggle -->
+      <div class="flex items-center gap-2">
+        <button id="themeToggle" aria-label="Toggle Light/Dark Mode" class="relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sand-100 dark:bg-slatebase-850 border border-sand-200 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-xs font-medium cursor-pointer hover:bg-sand-200/70 dark:hover:bg-stone-800">
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="iconSun" class="w-4 h-4 text-amber-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="iconMoon" class="w-4 h-4 text-sage-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+          <span id="themeLabel">Dark Mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT SIDEBAR: Room Setup & Furniture Palette -->
+    <aside class="lg:col-span-3 flex flex-col gap-4 order-2 lg:order-1">
+      <!-- Room Configuration Card -->
+      <section class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 p-4 shadow-sm">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sage-700 dark:text-sage-400 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+          Room Setup
+        </h2>
+
+        <div class="space-y-3">
+          <!-- Room Type -->
+          <div>
+            <label class="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1.5">Room Type</label>
+            <div class="grid grid-cols-2 gap-1.5" id="roomTypeButtons">
+              <button data-type="bedroom" class="room-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border text-left flex items-center gap-1.5 cursor-pointer">
+                <span>🛏️</span> Bedroom
+              </button>
+              <button data-type="living" class="room-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border text-left flex items-center gap-1.5 cursor-pointer">
+                <span>🛋️</span> Living Room
+              </button>
+              <button data-type="office" class="room-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border text-left flex items-center gap-1.5 cursor-pointer">
+                <span>💻</span> Home Office
+              </button>
+              <button data-type="studio" class="room-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border text-left flex items-center gap-1.5 cursor-pointer">
+                <span>🏡</span> Studio
+              </button>
+            </div>
+          </div>
+
+          <!-- Room Shape -->
+          <div>
+            <label class="block text-xs font-medium text-stone-600 dark:text-stone-400 mb-1.5">Room Shape</label>
+            <div class="grid grid-cols-3 gap-1.5" id="roomShapeButtons">
+              <button data-shape="rect" class="shape-btn px-2 py-1.5 rounded-lg text-xs font-medium border cursor-pointer">Rectangle</button>
+              <button data-shape="square" class="shape-btn px-2 py-1.5 rounded-lg text-xs font-medium border cursor-pointer">Square</button>
+              <button data-shape="lshape" class="shape-btn px-2 py-1.5 rounded-lg text-xs font-medium border cursor-pointer">L-Shaped</button>
+            </div>
+          </div>
+
+          <!-- Room Dimensions (sq ft & wall measurements) -->
+          <div class="pt-2 border-t border-sand-100 dark:border-stone-800 space-y-2">
+            <label class="block text-xs font-medium text-stone-600 dark:text-stone-400">Room Size (ft &amp; sq ft)</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <div>
+                <span class="block text-[10px] text-stone-500 dark:text-stone-400 mb-0.5">Width (ft)</span>
+                <input id="inputRoomWidth" type="number" min="4" max="80" step="0.5" value="14" class="w-full rounded-lg border border-sand-200 dark:border-stone-700 bg-sand-50 dark:bg-slatebase-850 px-2 py-1 text-xs font-medium text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-sage-500" />
+              </div>
+              <div>
+                <span class="block text-[10px] text-stone-500 dark:text-stone-400 mb-0.5">Length (ft)</span>
+                <input id="inputRoomLength" type="number" min="4" max="80" step="0.5" value="12" class="w-full rounded-lg border border-sand-200 dark:border-stone-700 bg-sand-50 dark:bg-slatebase-850 px-2 py-1 text-xs font-medium text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-sage-500" />
+              </div>
+              <div>
+                <span class="block text-[10px] text-stone-500 dark:text-stone-400 mb-0.5">Area (sq ft)</span>
+                <input id="inputRoomSqft" type="number" min="16" max="6400" step="1" value="168" class="w-full rounded-lg border border-sand-200 dark:border-stone-700 bg-sand-50 dark:bg-slatebase-850 px-2 py-1 text-xs font-medium text-stone-800 dark:text-stone-100 focus:outline-none focus:ring-1 focus:ring-sage-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Door & Window Wall Position -->
+          <div class="pt-2 border-t border-sand-100 dark:border-stone-800 space-y-3">
+            <!-- Doors Manager -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-amber-200 border border-sand-600"></span>
+                  Doors
+                </label>
+                <div class="flex items-center gap-1">
+                  <button id="btnAddSingleDoor" class="px-2 py-0.5 rounded-md bg-sand-100 hover:bg-sand-200 dark:bg-slatebase-850 dark:hover:bg-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-200 border border-sand-200 dark:border-stone-700 cursor-pointer">+ Single</button>
+                  <button id="btnAddDoubleDoor" class="px-2 py-0.5 rounded-md bg-sand-100 hover:bg-sand-200 dark:bg-slatebase-850 dark:hover:bg-stone-700 text-[10px] font-medium text-stone-700 dark:text-stone-200 border border-sand-200 dark:border-stone-700 cursor-pointer">+ Double</button>
+                </div>
+              </div>
+              <div id="doorsList" class="space-y-1.5">
+                <!-- Populated dynamically by JS -->
+              </div>
+            </div>
+
+            <!-- Windows Manager -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs font-semibold text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-500"></span>
+                  Windows
+                </label>
+                <div class="flex items-center gap-1">
+                  <button id="btnAddSingleWindow" class="px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-[10px] font-medium text-sky-700 dark:text-sky-200 border border-sky-200 dark:border-sky-800 cursor-pointer">+ Single</button>
+                  <button id="btnAddDoubleWindow" class="px-2 py-0.5 rounded-md bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-[10px] font-medium text-sky-700 dark:text-sky-200 border border-sky-200 dark:border-sky-800 cursor-pointer">+ Double</button>
+                </div>
+              </div>
+              <div id="windowsList" class="space-y-1.5">
+                <!-- Populated dynamically by JS -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlays Toggles -->
+          <div class="pt-2 border-t border-sand-100 dark:border-stone-800 space-y-2">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs font-medium text-stone-700 dark:text-stone-300">Show Bagua Energy Map</span>
+              <input type="checkbox" id="toggleBagua" class="sr-only peer" />
+              <div class="w-9 h-5 bg-sand-200 dark:bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-sage-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative"></div>
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="text-xs font-medium text-stone-700 dark:text-stone-300">Show Chi Energy Flow</span>
+              <input type="checkbox" id="toggleChi" checked class="sr-only peer" />
+              <div class="w-9 h-5 bg-sand-200 dark:bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-sand-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all relative"></div>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Furniture Palette Card -->
+      <section class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sage-700 dark:text-sage-400 flex items-center gap-2">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Add Furniture
+          </h2>
+          <button id="btnClearRoom" class="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer">Clear All</button>
+        </div>
+
+        <p class="text-[11px] text-stone-500 dark:text-stone-400 mb-2.5">Tap to add items to your room:</p>
+
+        <div id="furniturePalette" class="grid grid-cols-2 gap-2">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </section>
+    </aside>
+
+    <!-- CENTER: Interactive Floor Plan Canvas -->
+    <section class="lg:col-span-6 flex flex-col gap-3 order-1 lg:order-2">
+      <!-- Canvas Toolbar -->
+      <div class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-sage-500"></span>
+          <span id="canvasTitle" class="text-sm font-semibold text-stone-800 dark:text-stone-100">Bedroom Floor Plan</span>
+        </div>
+
+        <!-- Selected Item Controls -->
+        <div id="selectedToolbar" class="flex items-center gap-1.5 opacity-40 pointer-events-none">
+          <span id="selectedName" class="text-xs text-stone-500 dark:text-stone-400 mr-1 max-w-[100px] truncate">None selected</span>
+          <button id="btnRotateItem" title="Rotate 90°" class="p-1.5 rounded-lg bg-sand-100 hover:bg-sand-200 dark:bg-slatebase-850 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+          <button id="btnDeleteItem" title="Remove Item" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage Wrapper -->
+      <div class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 p-4 sm:p-6 shadow-sm flex items-center justify-center min-h-[420px] sm:min-h-[520px] relative overflow-hidden">
+        <!-- Helper hint -->
+        <p class="absolute bottom-2.5 left-4 text-[11px] text-stone-400 dark:text-stone-500 pointer-events-none">
+          Drag furniture to move • Click to rotate or remove
+        </p>
+
+        <!-- Room Box -->
+        <div id="roomCanvas" class="relative floor-grid-light dark:floor-grid-dark bg-sand-50 dark:bg-slatebase-850 border-[6px] border-stone-700 dark:border-stone-400 rounded-sm shadow-inner select-none-drag" style="width: 100%; max-width: 560px; height: 390px;">
+          <!-- Live Wall Dimension Labels -->
+          <div id="dimLabelTop" class="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-white/90 dark:bg-slatebase-900/90 border border-sand-200 dark:border-stone-700 text-[10px] font-semibold text-stone-600 dark:text-stone-300 pointer-events-none whitespace-nowrap">14 ft</div>
+          <div id="dimLabelLeft" class="absolute top-1/2 -left-10 -translate-y-1/2 -rotate-90 px-1.5 py-0.5 rounded bg-white/90 dark:bg-slatebase-900/90 border border-sand-200 dark:border-stone-700 text-[10px] font-semibold text-stone-600 dark:text-stone-300 pointer-events-none whitespace-nowrap">12 ft</div>
+
+          <!-- L-Shape cutout mask (only visible when shape === 'lshape') -->
+          <div id="lshapeCutout" class="hidden absolute top-[-6px] right-[-6px] w-[36%] h-[38%] bg-white dark:bg-slatebase-900 border-b-[6px] border-l-[6px] border-stone-700 dark:border-stone-400 z-10 flex items-center justify-center">
+            <span class="text-[10px] uppercase tracking-widest text-stone-400 dark:text-stone-500 font-semibold">Alcove</span>
+          </div>
+
+          <!-- Bagua 9-Zone Map Overlay -->
+          <div id="baguaOverlay" class="hidden absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none z-0">
+            <!-- Populated dynamically by JS -->
+          </div>
+
+          <!-- Chi Flow SVG Layer -->
+          <svg id="chiSvg" class="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <marker id="chiArrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#aa8659" opacity="0.65"></path>
+              </marker>
+            </defs>
+            <g id="chiPathsGroup"></g>
+          </svg>
+
+          <!-- Doors & Windows Markers Layer -->
+          <div id="openingsLayer" class="absolute inset-0 z-20 pointer-events-none"></div>
+
+          <!-- Furniture Items Layer -->
+          <div id="furnitureLayer" class="absolute inset-0 z-10 overflow-hidden"></div>
+        </div>
+      </div>
+
+      <!-- Bagua Legend (Compact) -->
+      <div class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-stone-600 dark:text-stone-400">
+        <span class="font-semibold text-stone-700 dark:text-stone-200">Quick Key:</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-2 rounded-sm bg-amber-100 border border-sand-600"></span> Door (Drag along wall)</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 h-2 rounded-sm bg-sky-100 border border-sky-500"></span> Window (Drag along wall)</span>
+        <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-sand-500"></span> Chi Flow</span>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: Feng Shui Advisor & Harmony Score -->
+    <aside class="lg:col-span-3 flex flex-col gap-4 order-3">
+      <!-- Harmony Score Card -->
+      <section class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sage-700 dark:text-sage-400">Harmony Score</h2>
+          <span id="scoreBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sage-100 text-sage-800 dark:bg-sage-900/60 dark:text-sage-300">Balanced</span>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <!-- Radial Progress SVG -->
+          <div class="relative w-20 h-20 flex-shrink-0">
+            <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="34" stroke="currentColor" stroke-width="7" fill="none" class="text-sand-100 dark:text-stone-800" />
+              <circle id="scoreRing" cx="40" cy="40" r="34" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="42" class="text-sage-500 transition-all duration-500" />
+            </svg>
+            <div class="absolute inset-0 flex items-center justify-center flex-col">
+              <span id="scoreValue" class="text-xl font-bold text-stone-800 dark:text-white leading-none">--</span>
+              <span class="text-[9px] text-stone-400 mt-0.5">/ 100</span>
+            </div>
+          </div>
+
+          <p id="scoreSummary" class="text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+            Adjust your room layout or click <strong>Get Feng Shui Advice</strong> for a personalized harmony reading.
+          </p>
+        </div>
+      </section>
+
+      <!-- Actionable Advice Card -->
+      <section class="bg-white dark:bg-slatebase-900 rounded-2xl border border-sand-200 dark:border-stone-800 p-4 shadow-sm flex-1">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-sage-700 dark:text-sage-400 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          Feng Shui Analysis
+        </h2>
+
+        <div id="adviceList" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Bagua Quick Insight -->
+      <section class="bg-sage-50 dark:bg-sage-900/20 rounded-2xl border border-sage-200 dark:border-sage-800/60 p-3.5">
+        <p class="text-[11px] font-semibold text-sage-800 dark:text-sage-300 mb-1">💡 Command Position Tip</p>
+        <p class="text-[11px] text-sage-700 dark:text-sage-400 leading-relaxed">
+          Place your primary piece (bed, desk, or main sofa) diagonally across from the door so you have a clear view of the entrance without being directly in line with it.
+        </p>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Toast Notification (Replaces alert) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-white text-white dark:text-stone-900 text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2">
+    <span id="toastIcon">✨</span>
+    <span id="toastMsg">Layout updated!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DATA & CATALOGS
+    // =========================================================================
+    const BAGUA_ZONES = [
+      { name: 'Wealth', sub: 'Abundance', color: 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' },
+      { name: 'Fame', sub: 'Reputation', color: 'bg-rose-500/10 text-rose-800 dark:text-rose-300' },
+      { name: 'Love', sub: 'Relationships', color: 'bg-pink-500/10 text-pink-800 dark:text-pink-300' },
+      { name: 'Family', sub: 'New Beginnings', color: 'bg-green-500/10 text-green-800 dark:text-green-300' },
+      { name: 'Health', sub: 'Center / Balance', color: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' },
+      { name: 'Creativity', sub: 'Children', color: 'bg-stone-400/15 text-stone-800 dark:text-stone-300' },
+      { name: 'Wisdom', sub: 'Knowledge', color: 'bg-sky-500/10 text-sky-800 dark:text-sky-300' },
+      { name: 'Career', sub: 'Life Path', color: 'bg-slate-500/15 text-slate-800 dark:text-slate-300' },
+      { name: 'Travel', sub: 'Helpful People', color: 'bg-zinc-400/15 text-zinc-800 dark:text-zinc-300' }
+    ];
+
+    const FURNITURE_CATALOG = {
+      bed:        { label: 'Bed',        icon: '🛏️', w: 28, h: 36, color: 'bg-sage-200/90 dark:bg-sage-800/90 border-sage-500', rooms: ['bedroom', 'studio'] },
+      nightstand: { label: 'Nightstand', icon: '🪑', w: 10, h: 10, color: 'bg-sand-200/90 dark:bg-sand-600/40 border-sand-500', rooms: ['bedroom', 'studio'] },
+      dresser:    { label: 'Dresser',    icon: '🗄️', w: 24, h: 11, color: 'bg-sand-300/90 dark:bg-amber-900/40 border-sand-600', rooms: ['bedroom', 'studio'] },
+      bench:      { label: 'Bench',      icon: '🪑', w: 24, h: 9,  color: 'bg-sage-100/95 dark:bg-sage-900/70 border-sage-500', rooms: ['bedroom', 'living', 'studio'] },
+      desk:       { label: 'Desk',       icon: '💻', w: 26, h: 14, color: 'bg-amber-100/90 dark:bg-amber-900/50 border-amber-500', rooms: ['office', 'bedroom', 'studio'] },
+      chair:      { label: 'Chair',      icon: '💺', w: 11, h: 11, color: 'bg-stone-200/90 dark:bg-stone-700/80 border-stone-500', rooms: ['office', 'living', 'bedroom', 'studio'] },
+      sofa:       { label: 'Sofa',       icon: '🛋️', w: 34, h: 15, color: 'bg-sage-300/80 dark:bg-sage-700/80 border-sage-600', rooms: ['living', 'studio'] },
+      tv:         { label: 'TV Console', icon: '📺', w: 26, h: 9,  color: 'bg-slate-300/90 dark:bg-slate-700/90 border-slate-600', rooms: ['living', 'bedroom', 'studio'] },
+      bookshelf:  { label: 'Bookshelf',  icon: '📚', w: 22, h: 8,  color: 'bg-sand-300/90 dark:bg-sand-600/50 border-sand-600', rooms: ['office', 'living', 'bedroom', 'studio'] },
+      plant:      { label: 'Plant',      icon: '🪴', w: 9,  h: 9,  color: 'bg-emerald-200/90 dark:bg-emerald-800/80 border-emerald-600', rooms: ['living', 'office', 'bedroom', 'studio'] },
+      rug:        { label: 'Area Rug',   icon: '🟫', w: 36, h: 24, color: 'bg-sand-200/40 dark:bg-sand-500/20 border-dashed border-sand-500', rooms: ['living', 'bedroom', 'office', 'studio'], isFloor: true },
+      mirror:     { label: 'Mirror',     icon: '🪞', w: 18, h: 4,  color: 'bg-sky-200/90 dark:bg-sky-800/80 border-sky-500', rooms: ['bedroom', 'living', 'studio'] }
+    };
+
+    const ROOM_LABELS = {
+      bedroom: 'Bedroom Floor Plan',
+      living: 'Living Room Floor Plan',
+      office: 'Home Office Floor Plan',
+      studio: 'Studio Apartment Floor Plan'
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      roomType: 'bedroom',
+      shape: 'rect', // 'rect', 'square', 'lshape'
+      roomWidth: 14,
+      roomLength: 12,
+      doors: [
+        { id: 1, wall: 'bottom', pos: 50, style: 'single', swing: 'in-left' }
+      ],
+      windows: [
+        { id: 1, wall: 'top', pos: 50, style: 'double' }
+      ],
+      nextDoorId: 2,
+      nextWindowId: 2,
+      showBagua: false,
+      showChi: true,
+      selectedId: null,
+      items: [], // { id, type, x (%), y (%), rot (0|90|180|270) }
+      nextId: 1
+    };
+
+    const WALL_LABELS = {
+      top: 'North (Top)',
+      bottom: 'South (Bottom)',
+      left: 'West (Left)',
+      right: 'East (Right)'
+    };
+
+    // =========================================================================
+    // 3. DOM REFERENCES
+    // =========================================================================
+    const roomCanvas = document.getElementById('roomCanvas');
+    const furnitureLayer = document.getElementById('furnitureLayer');
+    const baguaOverlay = document.getElementById('baguaOverlay');
+    const lshapeCutout = document.getElementById('lshapeCutout');
+    const openingsLayer = document.getElementById('openingsLayer');
+    const doorsList = document.getElementById('doorsList');
+    const windowsList = document.getElementById('windowsList');
+    const chiSvg = document.getElementById('chiSvg');
+    const chiPathsGroup = document.getElementById('chiPathsGroup');
+    const furniturePalette = document.getElementById('furniturePalette');
+    const canvasTitle = document.getElementById('canvasTitle');
+    const selectedToolbar = document.getElementById('selectedToolbar');
+    const selectedName = document.getElementById('selectedName');
+    const adviceList = document.getElementById('adviceList');
+    const scoreValue = document.getElementById('scoreValue');
+    const scoreRing = document.getElementById('scoreRing');
+    const scoreBadge = document.getElementById('scoreBadge');
+    const scoreSummary = document.getElementById('scoreSummary');
+    const inputRoomWidth = document.getElementById('inputRoomWidth');
+    const inputRoomLength = document.getElementById('inputRoomLength');
+    const inputRoomSqft = document.getElementById('inputRoomSqft');
+    const dimLabelTop = document.getElementById('dimLabelTop');
+    const dimLabelLeft = document.getElementById('dimLabelLeft');
+
+    // =========================================================================
+    // 4. TOAST NOTIFICATION
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(message, icon = '✨') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      const toastIcon = document.getElementById('toastIcon');
+      if (!toast || !toastMsg || !toastIcon) return;
+
+      toastMsg.textContent = message;
+      toastIcon.textContent = icon;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 2600);
+    }
+
+    // =========================================================================
+    // 5. LIGHT / DARK MODE TOGGLE
+    // =========================================================================
+    const themeToggle = document.getElementById('themeToggle');
+    const iconSun = document.getElementById('iconSun');
+    const iconMoon = document.getElementById('iconMoon');
+    const themeLabel = document.getElementById('themeLabel');
+
+    function applyTheme(isDark) {
+      document.documentElement.classList.toggle('dark', isDark);
+      iconSun.classList.toggle('hidden', !isDark);
+      iconMoon.classList.toggle('hidden', isDark);
+      themeLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+
+    themeToggle.addEventListener('click', () => {
+      const isDark = !document.documentElement.classList.contains('dark');
+      applyTheme(isDark);
+      try { localStorage.setItem('harmonyTheme', isDark ? 'dark' : 'light'); } catch (e) {}
+    });
+
+    // Initialize saved or system theme
+    try {
+      const saved = localStorage.getItem('harmonyTheme');
+      if (saved === 'dark') applyTheme(true);
+      else if (saved === 'light') applyTheme(false);
+      else applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (e) {
+      applyTheme(false);
+    }
+
+    // =========================================================================
+    // 6. BAGUA OVERLAY RENDERER
+    // =========================================================================
+    function renderBagua() {
+      baguaOverlay.innerHTML = BAGUA_ZONES.map(z => `
+        <div class="border border-stone-400/25 dark:border-stone-600/35 flex flex-col items-center justify-center p-1 text-center ${z.color}">
+          <span class="text-[10px] sm:text-xs font-bold leading-tight">${z.name}</span>
+          <span class="text-[8px] sm:text-[9px] opacity-80 leading-tight">${z.sub}</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. ROOM SHAPE, DOORS, WINDOWS & CHI FLOW
+    // =========================================================================
+    function getOpeningPoint(opening) {
+      const p = opening.pos;
+      if (opening.wall === 'top') return { x: p, y: 2 };
+      if (opening.wall === 'bottom') return { x: p, y: 98 };
+      if (opening.wall === 'left') return { x: 2, y: p };
+      return { x: 98, y: p };
+    }
+
+    function renderOpeningsControls() {
+      const buildRow = (item, kind, idx) => {
+        const isDoor = kind === 'door';
+        const wallOpts = Object.entries(WALL_LABELS).map(([k, v]) =>
+          `<option value="${k}" ${item.wall === k ? 'selected' : ''}>${v}</option>`
+        ).join('');
+        const swingOpts = isDoor
+          ? (item.style === 'double'
+              ? `<option value="in" ${item.swing !== 'out' ? 'selected' : ''}>Swing In</option>
+                 <option value="out" ${item.swing === 'out' ? 'selected' : ''}>Swing Out</option>`
+              : `<option value="in-left" ${(item.swing === 'in-left' || !item.swing) ? 'selected' : ''}>In (Left Hinge)</option>
+                 <option value="in-right" ${item.swing === 'in-right' ? 'selected' : ''}>In (Right Hinge)</option>
+                 <option value="out-left" ${item.swing === 'out-left' ? 'selected' : ''}>Out (Left Hinge)</option>
+                 <option value="out-right" ${item.swing === 'out-right' ? 'selected' : ''}>Out (Right Hinge)</option>`)
+          : '';
+        return `
+          <div class="p-2 rounded-xl border ${isDoor ? 'bg-amber-50/60 dark:bg-amber-950/20 border-sand-200 dark:border-stone-700' : 'bg-sky-50/60 dark:bg-sky-950/20 border-sky-200/80 dark:border-sky-900/50'} space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[10px] font-bold uppercase tracking-wide ${isDoor ? 'text-sand-700 dark:text-amber-300' : 'text-sky-700 dark:text-sky-300'}">${isDoor ? 'Door' : 'Window'} ${idx + 1}</span>
+              <button data-remove-${kind}="${item.id}" class="text-[10px] text-rose-500 hover:text-rose-700 font-semibold cursor-pointer px-1">Remove</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <select data-wall-${kind}="${item.id}" class="rounded-md border border-sand-200 dark:border-stone-700 bg-white dark:bg-slatebase-900 text-[10px] px-1.5 py-1 text-stone-700 dark:text-stone-200">
+                ${wallOpts}
+              </select>
+              <select data-style-${kind}="${item.id}" class="rounded-md border border-sand-200 dark:border-stone-700 bg-white dark:bg-slatebase-900 text-[10px] px-1.5 py-1 text-stone-700 dark:text-stone-200">
+                <option value="single" ${item.style === 'single' ? 'selected' : ''}>${isDoor ? 'Single Door' : 'Single Window'}</option>
+                <option value="double" ${item.style === 'double' ? 'selected' : ''}>${isDoor ? 'Double Doors' : 'Double / Wide'}</option>
+              </select>
+            </div>
+            ${isDoor ? `
+            <select data-swing-door="${item.id}" class="w-full rounded-md border border-sand-200 dark:border-stone-700 bg-white dark:bg-slatebase-900 text-[10px] px-1.5 py-1 text-stone-700 dark:text-stone-200">
+              ${swingOpts}
+            </select>` : ''}
+            <div class="flex items-center gap-2">
+              <span class="text-[9px] text-stone-500 dark:text-stone-400 w-7">Pos</span>
+              <input type="range" min="14" max="86" value="${Math.round(item.pos)}" data-pos-${kind}="${item.id}" class="flex-1 h-1.5 accent-sage-600 cursor-pointer" />
+              <span class="text-[9px] font-mono text-stone-600 dark:text-stone-300 w-7 text-right">${Math.round(item.pos)}%</span>
+            </div>
+          </div>
+        `;
+      };
+
+      doorsList.innerHTML = state.doors.length
+        ? state.doors.map((d, i) => buildRow(d, 'door', i)).join('')
+        : '<p class="text-[10px] text-stone-400 italic py-1">No doors added.</p>';
+
+      windowsList.innerHTML = state.windows.length
+        ? state.windows.map((w, i) => buildRow(w, 'window', i)).join('')
+        : '<p class="text-[10px] text-stone-400 italic py-1">No windows added.</p>';
+
+      // Bind Door Events
+      doorsList.querySelectorAll('[data-remove-door]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.doors = state.doors.filter(d => d.id !== Number(btn.dataset.removeDoor));
+          renderOpeningsControls();
+          updateRoomGeometry();
+          analyzeFengShui();
+        });
+      });
+      doorsList.querySelectorAll('[data-wall-door]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const d = state.doors.find(x => x.id === Number(sel.dataset.wallDoor));
+          if (d) { d.wall = sel.value; updateRoomGeometry(); analyzeFengShui(); }
+        });
+      });
+      doorsList.querySelectorAll('[data-style-door]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const d = state.doors.find(x => x.id === Number(sel.dataset.styleDoor));
+          if (d) {
+            d.style = sel.value;
+            d.swing = d.style === 'double' ? 'in' : 'in-left';
+            renderOpeningsControls();
+            updateRoomGeometry();
+            analyzeFengShui();
+          }
+        });
+      });
+      doorsList.querySelectorAll('[data-swing-door]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const d = state.doors.find(x => x.id === Number(sel.dataset.swingDoor));
+          if (d) { d.swing = sel.value; updateRoomGeometry(); analyzeFengShui(); }
+        });
+      });
+      doorsList.querySelectorAll('[data-pos-door]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const d = state.doors.find(x => x.id === Number(inp.dataset.posDoor));
+          if (d) {
+            d.pos = Number(inp.value);
+            inp.nextElementSibling.textContent = `${d.pos}%`;
+            updateRoomGeometry();
+            analyzeFengShui();
+          }
+        });
+      });
+
+      // Bind Window Events
+      windowsList.querySelectorAll('[data-remove-window]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.windows = state.windows.filter(w => w.id !== Number(btn.dataset.removeWindow));
+          renderOpeningsControls();
+          updateRoomGeometry();
+          analyzeFengShui();
+        });
+      });
+      windowsList.querySelectorAll('[data-wall-window]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const w = state.windows.find(x => x.id === Number(sel.dataset.wallWindow));
+          if (w) { w.wall = sel.value; updateRoomGeometry(); analyzeFengShui(); }
+        });
+      });
+      windowsList.querySelectorAll('[data-style-window]').forEach(sel => {
+        sel.addEventListener('change', () => {
+          const w = state.windows.find(x => x.id === Number(sel.dataset.styleWindow));
+          if (w) { w.style = sel.value; updateRoomGeometry(); analyzeFengShui(); }
+        });
+      });
+      windowsList.querySelectorAll('[data-pos-window]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const w = state.windows.find(x => x.id === Number(inp.dataset.posWindow));
+          if (w) {
+            w.pos = Number(inp.value);
+            inp.nextElementSibling.textContent = `${w.pos}%`;
+            updateRoomGeometry();
+            analyzeFengShui();
+          }
+        });
+      });
+    }
+
+    function renderOpeningMarker(item, kind) {
+      const isDoor = kind === 'door';
+      const isDouble = item.style === 'double';
+      const isHoriz = item.wall === 'top' || item.wall === 'bottom';
+      const lenPx = isDoor ? (isDouble ? 86 : 48) : (isDouble ? 96 : 54);
+      const thickPx = 16;
+
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto absolute flex items-center justify-center rounded-sm shadow-sm cursor-grab active:cursor-grabbing ${
+        isDoor
+          ? 'bg-amber-100 dark:bg-amber-900/90 border-2 border-sand-600 dark:border-amber-400 text-sand-800 dark:text-amber-100'
+          : 'bg-sky-100 dark:bg-sky-900/90 border-2 border-sky-500 dark:border-sky-400 text-sky-800 dark:text-sky-100'
+      }`;
+
+      if (isHoriz) {
+        el.style.width = `${lenPx}px`;
+        el.style.height = `${thickPx}px`;
+        el.style.left = `${item.pos}%`;
+        el.style.transform = 'translateX(-50%)';
+        if (item.wall === 'top') el.style.top = '-11px';
+        else el.style.bottom = '-11px';
+      } else {
+        el.style.width = `${thickPx}px`;
+        el.style.height = `${lenPx}px`;
+        el.style.top = `${item.pos}%`;
+        el.style.transform = 'translateY(-50%)';
+        if (item.wall === 'left') el.style.left = '-11px';
+        else el.style.right = '-11px';
+      }
+
+      // Inner architectural visual (door swing arcs or window panes)
+      if (isDoor) {
+        const arcSize = isDouble ? 36 : 38;
+        const arcColor = '#936e45';
+        const swing = item.swing || (isDouble ? 'in' : 'in-left');
+        const isOut = swing.startsWith('out');
+        const flipX = !isDouble && swing.endsWith('right');
+        const flipY = isOut ? 'scaleY(-1)' : '';
+        const flipXStr = flipX ? 'scaleX(-1)' : '';
+        const baseTransform =
+          item.wall === 'bottom' ? `bottom: ${isOut ? 'auto' : '100%'}; top: ${isOut ? '100%' : 'auto'}; left: 50%; transform: translateX(-50%) ${flipY} ${flipXStr};` :
+          item.wall === 'top'    ? `top: ${isOut ? 'auto' : '100%'}; bottom: ${isOut ? '100%' : 'auto'}; left: 50%; transform: translateX(-50%) ${isOut ? '' : 'scaleY(-1)'} ${flipXStr};` :
+          item.wall === 'left'   ? `left: ${isOut ? 'auto' : '100%'}; right: ${isOut ? '100%' : 'auto'}; top: 50%; transform: translateY(-50%) rotate(90deg) ${flipY} ${flipXStr};` :
+                                   `right: ${isOut ? 'auto' : '100%'}; left: ${isOut ? '100%' : 'auto'}; top: 50%; transform: translateY(-50%) rotate(-90deg) ${flipY} ${flipXStr};`;
+        const svgArc = isDouble
+          ? `<svg class="absolute pointer-events-none opacity-65" style="${baseTransform} width: ${lenPx}px; height: ${arcSize}px;" viewBox="0 0 86 38" fill="none">
+              <path d="M 2 36 A 40 40 0 0 1 42 2" stroke="${arcColor}" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <line x1="2" y1="36" x2="2" y2="2" stroke="${arcColor}" stroke-width="2"/>
+              <path d="M 84 36 A 40 40 0 0 0 44 2" stroke="${arcColor}" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <line x1="84" y1="36" x2="84" y2="2" stroke="${arcColor}" stroke-width="2"/>
+            </svg>`
+          : `<svg class="absolute pointer-events-none opacity-65" style="${baseTransform} width: ${lenPx}px; height: ${arcSize}px;" viewBox="0 0 48 38" fill="none">
+              <path d="M 4 36 A 38 38 0 0 1 42 2" stroke="${arcColor}" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <line x1="4" y1="36" x2="4" y2="2" stroke="${arcColor}" stroke-width="2"/>
+            </svg>`;
+        el.innerHTML = `${svgArc}<span class="text-[8px] font-bold uppercase tracking-tighter pointer-events-none" style="${isHoriz ? '' : 'writing-mode: vertical-rl;'}">${isDouble ? 'DBL' : 'DR'}</span>`;
+      } else {
+        // Window mullion divider for double/wide windows
+        const divider = isDouble
+          ? `<span class="absolute ${isHoriz ? 'w-[2px] h-full left-1/2 -translate-x-1/2' : 'h-[2px] w-full top-1/2 -translate-y-1/2'} bg-sky-500 dark:bg-sky-300 pointer-events-none"></span>`
+          : '';
+        el.innerHTML = `${divider}<span class="text-[8px] font-bold uppercase tracking-tighter pointer-events-none" style="${isHoriz ? '' : 'writing-mode: vertical-rl;'}">${isDouble ? '2W' : 'W'}</span>`;
+      }
+
+      // Direct drag along wall
+      el.addEventListener('pointerdown', (e) => startOpeningDrag(e, item, isHoriz));
+      openingsLayer.appendChild(el);
+    }
+
+    let openingDrag = null;
+    function startOpeningDrag(e, item, isHoriz) {
+      e.stopPropagation();
+      const rect = roomCanvas.getBoundingClientRect();
+      openingDrag = { item, isHoriz, rect };
+      const onMove = (ev) => {
+        if (!openingDrag) return;
+        const pct = openingDrag.isHoriz
+          ? ((ev.clientX - openingDrag.rect.left) / openingDrag.rect.width) * 100
+          : ((ev.clientY - openingDrag.rect.top) / openingDrag.rect.height) * 100;
+        openingDrag.item.pos = Math.max(14, Math.min(86, pct));
+        updateRoomGeometry();
+        renderOpeningsControls();
+      };
+      const onUp = () => {
+        openingDrag = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        analyzeFengShui();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    function updateRoomGeometry() {
+      // Calculate display size proportionally from roomWidth & roomLength
+      const maxW = state.shape === 'square' ? 420 : 540;
+      const maxH = 390;
+      const wFt = Math.max(4, Number(state.roomWidth) || 12);
+      const lFt = Math.max(4, Number(state.roomLength) || 12);
+      const ratio = state.shape === 'square' ? 1 : (wFt / lFt);
+
+      let dispW = maxW;
+      let dispH = dispW / ratio;
+      if (dispH > maxH) {
+        dispH = maxH;
+        dispW = dispH * ratio;
+      }
+
+      roomCanvas.style.maxWidth = `${Math.round(dispW)}px`;
+      roomCanvas.style.height = `${Math.round(dispH)}px`;
+      lshapeCutout.classList.toggle('hidden', state.shape !== 'lshape');
+
+      // Update wall measurement labels & canvas title
+      const sqft = Math.round(wFt * lFt);
+      if (dimLabelTop) dimLabelTop.textContent = `${wFt} ft`;
+      if (dimLabelLeft) dimLabelLeft.textContent = `${lFt} ft`;
+
+      // Render all doors & windows on canvas
+      openingsLayer.innerHTML = '';
+      state.doors.forEach(d => renderOpeningMarker(d, 'door'));
+      state.windows.forEach(w => renderOpeningMarker(w, 'window'));
+
+      // Update Chi flow paths from each door to the first window (or center if no windows)
+      chiPathsGroup.innerHTML = '';
+      if (state.showChi && state.doors.length > 0) {
+        const targets = state.windows.length > 0 ? state.windows.map(getOpeningPoint) : [{ x: 50, y: 50 }];
+        state.doors.forEach((d, idx) => {
+          const start = getOpeningPoint(d);
+          const end = targets[idx % targets.length];
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('class', 'chi-line');
+          path.setAttribute('d', `M ${start.x} ${start.y} Q 50 50 ${end.x} ${end.y}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', '#aa8659');
+          path.setAttribute('stroke-width', d.style === 'double' ? '1.3' : '0.9');
+          path.setAttribute('stroke-opacity', '0.55');
+          path.setAttribute('marker-end', 'url(#chiArrow)');
+          chiPathsGroup.appendChild(path);
+        });
+      }
+
+      chiSvg.classList.toggle('hidden', !state.showChi);
+      baguaOverlay.classList.toggle('hidden', !state.showBagua);
+      canvasTitle.textContent = `${ROOM_LABELS[state.roomType]} (${wFt}′ × ${lFt}′ • ${sqft} sq ft)`;
+    }
+
+    function positionWallMarker(el, wall, isDoor) {
+      el.style.top = '';
+      el.style.bottom = '';
+      el.style.left = '';
+      el.style.right = '';
+      el.style.transform = '';
+
+      const len = isDoor ? '64px' : '84px';
+      const thick = '18px';
+
+      if (wall === 'bottom') {
+        el.style.bottom = '-12px';
+        el.style.left = '50%';
+        el.style.transform = 'translateX(-50%)';
+        el.style.width = len;
+        el.style.height = thick;
+      } else if (wall === 'top') {
+        el.style.top = '-12px';
+        el.style.left = '35%';
+        el.style.transform = 'translateX(-50%)';
+        el.style.width = len;
+        el.style.height = thick;
+      } else if (wall === 'left') {
+        el.style.left = '-12px';
+        el.style.top = '50%';
+        el.style.transform = 'translateY(-50%)';
+        el.style.width = thick;
+        el.style.height = len;
+        el.style.writingMode = 'vertical-rl';
+      } else if (wall === 'right') {
+        el.style.right = '-12px';
+        el.style.top = '60%';
+        el.style.transform = 'translateY(-50%)';
+        el.style.width = thick;
+        el.style.height = len;
+        el.style.writingMode = 'vertical-rl';
+      }
+
+      if (wall === 'top' || wall === 'bottom') {
+        el.style.writingMode = 'horizontal-tb';
+      }
+    }
+
+    // =========================================================================
+    // 8. FURNITURE PALETTE & ITEM MANAGEMENT
+    // =========================================================================
+    function renderPalette() {
+      const entries = Object.entries(FURNITURE_CATALOG);
+      // Sort so room-relevant items appear first
+      entries.sort((a, b) => {
+        const aIn = a[1].rooms.includes(state.roomType) ? 0 : 1;
+        const bIn = b[1].rooms.includes(state.roomType) ? 0 : 1;
+        return aIn - bIn;
+      });
+
+      furniturePalette.innerHTML = entries.map(([key, meta]) => {
+        const isRec = meta.rooms.includes(state.roomType);
+        return `
+          <button data-add="${key}" class="add-item-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left text-xs font-medium cursor-pointer active:scale-95
+            ${isRec
+              ? 'bg-sand-50 dark:bg-slatebase-850 border-sand-200 dark:border-stone-700 hover:border-sage-500 text-stone-800 dark:text-stone-100'
+              : 'bg-transparent border-dashed border-stone-200 dark:border-stone-800 text-stone-400 dark:text-stone-500 hover:text-stone-700 dark:hover:text-stone-300'}">
+            <span class="text-base leading-none">${meta.icon}</span>
+            <span class="truncate">${meta.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.add-item-btn').forEach(btn => {
+        btn.addEventListener('click', () => addFurniture(btn.dataset.add));
+      });
+    }
+
+    function addFurniture(type, x = 40, y = 40, rot = 0) {
+      const item = {
+        id: state.nextId++,
+        type,
+        x,
+        y,
+        rot
+      };
+      state.items.push(item);
+      state.selectedId = item.id;
+      renderFurniture();
+      analyzeFengShui();
+    }
+
+    function renderFurniture() {
+      furnitureLayer.innerHTML = '';
+
+      // Draw floor rugs underneath other furniture
+      const sorted = [...state.items].sort((a, b) => {
+        const aFloor = FURNITURE_CATALOG[a.type].isFloor ? 0 : 1;
+        const bFloor = FURNITURE_CATALOG[b.type].isFloor ? 0 : 1;
+        return aFloor - bFloor;
+      });
+
+      sorted.forEach(item => {
+        const meta = FURNITURE_CATALOG[item.type];
+        const isSelected = item.id === state.selectedId;
+        const isVertical = item.rot === 90 || item.rot === 270;
+        const w = isVertical ? meta.h : meta.w;
+        const h = isVertical ? meta.w : meta.h;
+
+        const el = document.createElement('div');
+        el.dataset.id = item.id;
+        el.className = `absolute flex flex-col items-center justify-center rounded-lg border-2 cursor-grab active:cursor-grabbing ${meta.color} ${isSelected ? 'furniture-selected z-30' : 'z-10'}`;
+        el.style.width = `${w}%`;
+        el.style.height = `${h}%`;
+        el.style.left = `${item.x}%`;
+        el.style.top = `${item.y}%`;
+        el.innerHTML = `
+          ${isSelected ? `<button type="button" data-quick-del="${item.id}" title="Delete item" class="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center shadow cursor-pointer z-40 leading-none">×</button>` : ''}
+          <span class="text-sm sm:text-base leading-none pointer-events-none">${meta.icon}</span>
+          <span class="text-[9px] font-semibold leading-tight mt-0.5 text-stone-800 dark:text-stone-100 truncate max-w-full px-1 pointer-events-none">${meta.label}</span>
+        `;
+
+        const quickDel = el.querySelector(`[data-quick-del="${item.id}"]`);
+        if (quickDel) {
+          quickDel.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            state.items = state.items.filter(i => i.id !== item.id);
+            state.selectedId = null;
+            renderFurniture();
+            analyzeFengShui();
+          });
+        }
+
+        // Drag handlers (mouse + touch)
+        el.addEventListener('pointerdown', (e) => startDrag(e, item, el));
+        furnitureLayer.appendChild(el);
+      });
+
+      updateSelectedToolbar();
+    }
+
+    function updateSelectedToolbar() {
+      const sel = state.items.find(i => i.id === state.selectedId);
+      if (sel) {
+        selectedToolbar.classList.remove('opacity-40', 'pointer-events-none');
+        selectedName.textContent = FURNITURE_CATALOG[sel.type].label;
+      } else {
+        selectedToolbar.classList.add('opacity-40', 'pointer-events-none');
+        selectedName.textContent = 'None selected';
+      }
+    }
+
+    // Smooth Drag & Drop Logic
+    let dragging = null;
+    function startDrag(e, item, el) {
+      e.stopPropagation();
+      state.selectedId = item.id;
+      document.querySelectorAll('#furnitureLayer > div').forEach(node => node.classList.remove('furniture-selected', 'z-30'));
+      el.classList.add('furniture-selected', 'z-30', 'no-transition');
+      updateSelectedToolbar();
+
+      const rect = roomCanvas.getBoundingClientRect();
+      dragging = {
+        item,
+        el,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: item.x,
+        origY: item.y,
+        rectW: rect.width,
+        rectH: rect.height
+      };
+      el.setPointerCapture(e.pointerId);
+      el.addEventListener('pointermove', onDragMove);
+      el.addEventListener('pointerup', onDragEnd);
+    }
+
+    function onDragMove(e) {
+      if (!dragging) return;
+      const dxPct = ((e.clientX - dragging.startX) / dragging.rectW) * 100;
+      const dyPct = ((e.clientY - dragging.startY) / dragging.rectH) * 100;
+
+      const meta = FURNITURE_CATALOG[dragging.item.type];
+      const isVertical = dragging.item.rot === 90 || dragging.item.rot === 270;
+      const w = isVertical ? meta.h : meta.w;
+      const h = isVertical ? meta.w : meta.h;
+
+      dragging.item.x = Math.max(0, Math.min(100 - w, dragging.origX + dxPct));
+      dragging.item.y = Math.max(0, Math.min(100 - h, dragging.origY + dyPct));
+
+      dragging.el.style.left = `${dragging.item.x}%`;
+      dragging.el.style.top = `${dragging.item.y}%`;
+    }
+
+    function onDragEnd(e) {
+      if (!dragging) return;
+      dragging.el.classList.remove('no-transition');
+      dragging.el.removeEventListener('pointermove', onDragMove);
+      dragging.el.removeEventListener('pointerup', onDragEnd);
+      dragging = null;
+      analyzeFengShui();
+    }
+
+    // Deselect when clicking empty room canvas
+    roomCanvas.addEventListener('pointerdown', (e) => {
+      if (e.target === roomCanvas || e.target === furnitureLayer) {
+        state.selectedId = null;
+        renderFurniture();
+      }
+    });
+
+    // Rotate & Delete buttons
+    document.getElementById('btnRotateItem').addEventListener('click', () => {
+      const sel = state.items.find(i => i.id === state.selectedId);
+      if (!sel) return;
+      sel.rot = (sel.rot + 90) % 360;
+      renderFurniture();
+      analyzeFengShui();
+    });
+
+    document.getElementById('btnDeleteItem').addEventListener('click', () => {
+      if (!state.selectedId) return;
+      state.items = state.items.filter(i => i.id !== state.selectedId);
+      state.selectedId = null;
+      renderFurniture();
+      analyzeFengShui();
+    });
+
+    document.getElementById('btnClearRoom').addEventListener('click', () => {
+      state.items = [];
+      state.selectedId = null;
+      renderFurniture();
+      analyzeFengShui();
+      showToast('Room cleared', '🧹');
+    });
+
+    // =========================================================================
+    // 9. AUTO-ARRANGE (OPTIMAL FENG SHUI)
+    // =========================================================================
+    function autoArrange() {
+      state.items = [];
+      state.nextId = 1;
+      const primaryDoor = state.doors[0] || { wall: 'bottom', pos: 50 };
+      const d = primaryDoor.wall;
+      // Pick the horizontal side opposite the door if possible
+      const oppLeft = primaryDoor.pos > 50;
+
+      if (state.roomType === 'bedroom') {
+        if (d === 'bottom') {
+          const bx = oppLeft ? 18 : 50;
+          addFurniture('rug', bx - 4, 24, 0);
+          addFurniture('bed', bx, 6, 0);
+          addFurniture('nightstand', bx - 12, 8, 0);
+          addFurniture('nightstand', bx + 30, 8, 0);
+          addFurniture('plant', oppLeft ? 84 : 8, 78, 0);
+          addFurniture('bookshelf', oppLeft ? 74 : 6, 20, 90);
+        } else if (d === 'top') {
+          const bx = oppLeft ? 18 : 50;
+          addFurniture('rug', bx - 4, 48, 0);
+          addFurniture('bed', bx, 58, 180);
+          addFurniture('nightstand', bx - 12, 76, 0);
+          addFurniture('nightstand', bx + 30, 76, 0);
+          addFurniture('plant', oppLeft ? 84 : 8, 12, 0);
+        } else if (d === 'left') {
+          addFurniture('rug', 44, 26, 0);
+          addFurniture('bed', 52, 12, 0);
+          addFurniture('nightstand', 40, 14, 0);
+          addFurniture('nightstand', 82, 14, 0);
+          addFurniture('plant', 10, 78, 0);
+        } else {
+          addFurniture('rug', 14, 26, 0);
+          addFurniture('bed', 20, 12, 0);
+          addFurniture('nightstand', 8, 14, 0);
+          addFurniture('nightstand', 50, 14, 0);
+          addFurniture('plant', 84, 78, 0);
+        }
+      } else if (state.roomType === 'living') {
+        const sx = oppLeft ? 14 : 46;
+        addFurniture('rug', sx, 34, 0);
+        addFurniture('sofa', sx, 12, 0);
+        addFurniture('tv', sx + 4, 82, 0);
+        addFurniture('chair', oppLeft ? 68 : 16, 38, 90);
+        addFurniture('plant', oppLeft ? 84 : 6, 12, 0);
+        addFurniture('bookshelf', oppLeft ? 82 : 6, 28, 90);
+      } else if (state.roomType === 'office') {
+        const dx = oppLeft ? 14 : 56;
+        addFurniture('rug', dx, 34, 0);
+        addFurniture('desk', dx, 18, 0);
+        addFurniture('chair', dx + 8, 36, 0);
+        addFurniture('bookshelf', oppLeft ? 78 : 6, 14, 90);
+        addFurniture('plant', oppLeft ? 8 : 82, 76, 0);
+      } else {
+        // Studio
+        addFurniture('bed', 8, 10, 0);
+        addFurniture('nightstand', 38, 12, 0);
+        addFurniture('sofa', 56, 16, 0);
+        addFurniture('rug', 54, 36, 0);
+        addFurniture('desk', 10, 72, 0);
+        addFurniture('plant', 86, 76, 0);
+      }
+
+      state.selectedId = null;
+      renderFurniture();
+      analyzeFengShui();
+      showToast('Arranged around your doors & windows!', '✨');
+    }
+
+    // Recommend optimal Feng Shui placements for the USER'S EXISTING furniture
+    function recommendPlacements() {
+      if (state.items.length === 0) {
+        autoArrange();
+        return;
+      }
+
+      const primaryDoor = state.doors[0] || { wall: 'bottom', pos: 50 };
+      const d = primaryDoor.wall;
+      const oppLeft = primaryDoor.pos > 50;
+      const anchorX = oppLeft ? 18 : 52;
+      const sideX = oppLeft ? 72 : 6;
+
+      // Helper to clamp an item cleanly inside the room
+      const place = (item, x, y, rot = 0) => {
+        const meta = FURNITURE_CATALOG[item.type];
+        const isVert = rot === 90 || rot === 270;
+        const w = isVert ? meta.h : meta.w;
+        const h = isVert ? meta.w : meta.h;
+        item.rot = rot;
+        item.x = Math.max(2, Math.min(98 - w, x));
+        item.y = Math.max(2, Math.min(98 - h, y));
+      };
+
+      const bed = state.items.find(i => i.type === 'bed');
+      let nightstandCount = 0;
+
+      state.items.forEach(item => {
+        if (item.type === 'bed') {
+          if (d === 'bottom') place(item, anchorX, 6, 0);
+          else if (d === 'top') place(item, anchorX, 58, 180);
+          else if (d === 'left') place(item, 56, 12, 0);
+          else place(item, 14, 12, 0);
+        } else if (item.type === 'nightstand') {
+          if (bed) {
+            const offset = nightstandCount === 0 ? -12 : 30;
+            place(item, bed.x + offset, bed.y + 2, 0);
+          } else {
+            place(item, anchorX + (nightstandCount * 14), 8, 0);
+          }
+          nightstandCount++;
+        } else if (item.type === 'bench') {
+          if (bed) {
+            const by = d === 'top' ? bed.y - 11 : bed.y + 38;
+            place(item, bed.x + 2, by, 0);
+          } else {
+            place(item, oppLeft ? 18 : 54, 78, 0);
+          }
+        } else if (item.type === 'dresser') {
+          place(item, sideX, 46, 90);
+        } else if (item.type === 'desk') {
+          if (state.roomType === 'bedroom') place(item, oppLeft ? 68 : 6, 70, 0);
+          else place(item, oppLeft ? 14 : 56, 18, 0);
+        } else if (item.type === 'chair') {
+          const desk = state.items.find(i => i.type === 'desk');
+          if (desk) place(item, desk.x + 8, desk.y + 16, 0);
+          else place(item, oppLeft ? 66 : 16, 38, 90);
+        } else if (item.type === 'sofa') {
+          place(item, oppLeft ? 14 : 48, 12, 0);
+        } else if (item.type === 'tv') {
+          place(item, oppLeft ? 18 : 52, 82, 0);
+        } else if (item.type === 'bookshelf') {
+          place(item, sideX, 14, 90);
+        } else if (item.type === 'plant') {
+          place(item, oppLeft ? 84 : 8, 78, 0);
+        } else if (item.type === 'rug') {
+          if (bed) place(item, bed.x - 4, d === 'top' ? bed.y - 10 : bed.y + 16, 0);
+          else place(item, oppLeft ? 14 : 46, 34, 0);
+        } else if (item.type === 'mirror') {
+          // Place mirror away from directly facing the bed
+          place(item, oppLeft ? 86 : 4, 24, 90);
+        }
+      });
+
+      state.selectedId = null;
+      renderFurniture();
+      analyzeFengShui();
+      showToast('Recommended optimal Feng Shui spots for your furniture!', '🧭');
+    }
+
+    // =========================================================================
+    // 10. FENG SHUI ADVISOR ENGINE & SCORING
+    // =========================================================================
+    function analyzeFengShui() {
+      const tips = [];
+      let score = 70; // baseline
+
+      const findItem = (type) => state.items.find(i => i.type === type);
+      const bed = findItem('bed');
+      const desk = findItem('desk');
+      const sofa = findItem('sofa');
+      const plant = findItem('plant');
+      const mirror = findItem('mirror');
+      const tv = findItem('tv');
+
+      if (state.items.length === 0) {
+        score = 50;
+        tips.push({
+          status: 'warn',
+          title: 'Empty Room',
+          text: 'Add furniture from the left palette or tap "Auto-Arrange" to generate a harmonious layout.'
+        });
+      }
+
+      // Evaluate multiple doors
+      if (state.doors.length >= 2) {
+        const hasOpposite =
+          (state.doors.some(d => d.wall === 'top') && state.doors.some(d => d.wall === 'bottom')) ||
+          (state.doors.some(d => d.wall === 'left') && state.doors.some(d => d.wall === 'right'));
+        if (hasOpposite) {
+          score -= 8;
+          tips.push({
+            status: 'warn',
+            title: 'Fast Chi Between Opposite Doors',
+            text: 'Multiple doors directly across from each other let energy rush through. Place a rug, plant, or small console between them to slow the flow.'
+          });
+        }
+      }
+
+      // Check Bed against ALL doors and windows
+      if (bed) {
+        const bedCx = bed.x + 14;
+        const bedCy = bed.y + 18;
+        let alignedWithDoor = false;
+        let underWindow = false;
+
+        state.doors.forEach(d => {
+          const hitHoriz = (d.wall === 'bottom' && Math.abs(bedCx - d.pos) < (d.style === 'double' ? 22 : 15) && bed.y > 32) ||
+                           (d.wall === 'top' && Math.abs(bedCx - d.pos) < (d.style === 'double' ? 22 : 15) && bed.y < 32);
+          const hitVert = (d.wall === 'left' && Math.abs(bedCy - d.pos) < (d.style === 'double' ? 22 : 15) && bed.x < 32) ||
+                          (d.wall === 'right' && Math.abs(bedCy - d.pos) < (d.style === 'double' ? 22 : 15) && bed.x > 40);
+          if (hitHoriz || hitVert) alignedWithDoor = true;
+        });
+
+        state.windows.forEach(w => {
+          const nearTop = w.wall === 'top' && bed.y < 14 && Math.abs(bedCx - w.pos) < (w.style === 'double' ? 28 : 18);
+          const nearBot = w.wall === 'bottom' && bed.y > 52 && Math.abs(bedCx - w.pos) < (w.style === 'double' ? 28 : 18);
+          if (nearTop || nearBot) underWindow = true;
+        });
+
+        if (alignedWithDoor) {
+          score -= 18;
+          tips.push({
+            status: 'bad',
+            title: 'Bed Aligned With a Door',
+            text: 'Your bed sits directly in line with a doorway ("Coffin Position"). Slide the bed or reposition the door so energy flows gently around you.'
+          });
+        } else {
+          score += 12;
+          tips.push({
+            status: 'good',
+            title: 'Bed in Command Position',
+            text: 'Your bed has a clear view of the door(s) without sitting directly in their path—ideal for restful sleep and security.'
+          });
+        }
+
+        if (underWindow) {
+          score -= 8;
+          tips.push({
+            status: 'warn',
+            title: 'Headboard Under a Window',
+            text: 'Sleeping directly under a window weakens the sense of solid backing. Shift the bed along the wall or use heavy curtains at night.'
+          });
+        }
+      }
+
+      // Check Desk against ALL doors
+      if (desk) {
+        const deskCx = desk.x + 13;
+        const tooCloseToDoor = state.doors.some(d => {
+          const pt = getOpeningPoint(d);
+          const dist = Math.hypot(deskCx - pt.x, (desk.y + 7) - pt.y);
+          return dist < 24;
+        });
+
+        if (!tooCloseToDoor) {
+          score += 10;
+          tips.push({
+            status: 'good',
+            title: 'Strong Desk Placement',
+            text: 'Positioning your desk away from the entrance(s) supports focus, clarity, and career momentum.'
+          });
+        } else {
+          score -= 6;
+          tips.push({
+            status: 'warn',
+            title: 'Desk Too Close to a Door',
+            text: 'Try moving your desk further into the room so you feel supported by a solid wall behind you.'
+          });
+        }
+      }
+
+      // Check TV in Bedroom
+      if (state.roomType === 'bedroom' && tv) {
+        score -= 8;
+        tips.push({
+          status: 'warn',
+          title: 'Active Energy in Bedroom',
+          text: 'TVs introduce stimulating Yang energy into a restful Yin space. Consider removing it or covering it at night.'
+        });
+      }
+
+      // Check Mirror facing bed
+      if (bed && mirror) {
+        const closeX = Math.abs(bed.x - mirror.x) < 28;
+        if (closeX) {
+          score -= 8;
+          tips.push({
+            status: 'warn',
+            title: 'Mirror Reflecting the Bed',
+            text: 'In Feng Shui, mirrors facing the bed bounce energy around and can disrupt sleep. Angle it away from the sleeping area.'
+          });
+        } else {
+          score += 4;
+          tips.push({
+            status: 'good',
+            title: 'Well-Placed Mirror',
+            text: 'Your mirror expands light and space without disturbing the bed.'
+          });
+        }
+      }
+
+      // Check Living Wood element (Plant)
+      if (plant) {
+        score += 8;
+        tips.push({
+          status: 'good',
+          title: 'Vibrant Wood Element',
+          text: 'Adding a healthy plant softens sharp corners and brings fresh, uplifting Chi into the room.'
+        });
+      } else if (state.items.length > 0) {
+        tips.push({
+          status: 'warn',
+          title: 'Add a Plant for Vitality',
+          text: 'A leafy plant in the Wealth (top-left) or Family zone nourishes positive energy.'
+        });
+      }
+
+      // Check Sofa
+      if (sofa && state.roomType === 'living') {
+        score += 8;
+        tips.push({
+          status: 'good',
+          title: 'Grounded Seating',
+          text: 'Your sofa anchors the living space, creating a welcoming zone for conversation and connection.'
+        });
+      }
+
+      // Clamp score 0-100
+      score = Math.max(15, Math.min(100, Math.round(score)));
+
+      // Update Score UI
+      scoreValue.textContent = score;
+      const circumference = 213.6;
+      scoreRing.style.strokeDashoffset = circumference - (circumference * score) / 100;
+
+      if (score >= 82) {
+        scoreBadge.textContent = 'Harmonious';
+        scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sage-100 text-sage-800 dark:bg-sage-900/60 dark:text-sage-300';
+        scoreSummary.innerHTML = 'Your space radiates <strong>balanced, supportive Chi</strong>. Minor tweaks can make it even more serene.';
+        scoreRing.setAttribute('class', 'text-sage-500 transition-all duration-500');
+      } else if (score >= 60) {
+        scoreBadge.textContent = 'Good Flow';
+        scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300';
+        scoreSummary.innerHTML = 'A pleasant layout with a few opportunities to strengthen <strong>energy flow</strong> and balance.';
+        scoreRing.setAttribute('class', 'text-sand-500 transition-all duration-500');
+      } else {
+        scoreBadge.textContent = 'Needs Balance';
+        scoreBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-300';
+        scoreSummary.innerHTML = 'Some placements may block Chi. Try the tips below or tap <strong>Auto-Arrange</strong>.';
+        scoreRing.setAttribute('class', 'text-rose-500 transition-all duration-500');
+      }
+
+      // Render advice cards
+      adviceList.innerHTML = tips.map(t => {
+        const badge =
+          t.status === 'good' ? 'bg-sage-100 text-sage-700 dark:bg-sage-900/60 dark:text-sage-300 border-sage-200 dark:border-sage-800' :
+          t.status === 'bad'  ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200 dark:border-rose-800' :
+                                'bg-sand-100 text-sand-700 dark:bg-amber-950/40 dark:text-amber-200 border-sand-200 dark:border-amber-900/60';
+        const icon = t.status === 'good' ? '✅' : t.status === 'bad' ? '⚠️' : '💡';
+        return `
+          <div class="p-3 rounded-xl border ${badge}">
+            <div class="flex items-center gap-1.5 text-xs font-semibold mb-1">
+              <span>${icon}</span>
+              <span>${t.title}</span>
+            </div>
+            <p class="text-[11px] leading-relaxed opacity-90">${t.text}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS FOR CONTROLS
+    // =========================================================================
+    function syncActiveButtons() {
+      document.querySelectorAll('.room-type-btn').forEach(btn => {
+        const active = btn.dataset.type === state.roomType;
+        btn.className = `room-type-btn px-2.5 py-2 rounded-xl text-xs font-medium border text-left flex items-center gap-1.5 cursor-pointer ${
+          active
+            ? 'bg-sage-600 text-white border-sage-600 shadow-sm'
+            : 'bg-sand-50 dark:bg-slatebase-850 border-sand-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-sage-400'
+        }`;
+      });
+      document.querySelectorAll('.shape-btn').forEach(btn => {
+        const active = btn.dataset.shape === state.shape;
+        btn.className = `shape-btn px-2 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+          active
+            ? 'bg-sage-600 text-white border-sage-600 shadow-sm'
+            : 'bg-sand-50 dark:bg-slatebase-850 border-sand-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:border-sage-400'
+        }`;
+      });
+    }
+
+    document.querySelectorAll('.room-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.roomType = btn.dataset.type;
+        syncActiveButtons();
+        renderPalette();
+        updateRoomGeometry();
+        autoArrange();
+      });
+    });
+
+    document.querySelectorAll('.shape-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.shape = btn.dataset.shape;
+        if (state.shape === 'square') {
+          const side = Math.round(Math.sqrt(state.roomWidth * state.roomLength) * 2) / 2;
+          state.roomWidth = side;
+          state.roomLength = side;
+          inputRoomWidth.value = side;
+          inputRoomLength.value = side;
+          inputRoomSqft.value = Math.round(side * side);
+        }
+        syncActiveButtons();
+        updateRoomGeometry();
+      });
+    });
+
+    // Room Dimensions Event Listeners
+    inputRoomWidth.addEventListener('input', () => {
+      const val = parseFloat(inputRoomWidth.value);
+      if (isNaN(val) || val < 4) return;
+      state.roomWidth = val;
+      if (state.shape === 'square') {
+        state.roomLength = val;
+        inputRoomLength.value = val;
+      }
+      inputRoomSqft.value = Math.round(state.roomWidth * state.roomLength);
+      updateRoomGeometry();
+    });
+
+    inputRoomLength.addEventListener('input', () => {
+      const val = parseFloat(inputRoomLength.value);
+      if (isNaN(val) || val < 4) return;
+      state.roomLength = val;
+      if (state.shape === 'square') {
+        state.roomWidth = val;
+        inputRoomWidth.value = val;
+      }
+      inputRoomSqft.value = Math.round(state.roomWidth * state.roomLength);
+      updateRoomGeometry();
+    });
+
+    inputRoomSqft.addEventListener('input', () => {
+      const sqft = parseFloat(inputRoomSqft.value);
+      if (isNaN(sqft) || sqft < 16) return;
+      const ratio = state.shape === 'square' ? 1 : (state.roomWidth / state.roomLength) || 1;
+      const newLen = Math.round(Math.sqrt(sqft / ratio) * 2) / 2;
+      const newWid = Math.round((sqft / newLen) * 2) / 2;
+      state.roomWidth = Math.max(4, newWid);
+      state.roomLength = Math.max(4, newLen);
+      inputRoomWidth.value = state.roomWidth;
+      inputRoomLength.value = state.roomLength;
+      updateRoomGeometry();
+    });
+
+    document.getElementById('btnAddSingleDoor').addEventListener('click', () => {
+      state.doors.push({ id: state.nextDoorId++, wall: 'right', pos: 50, style: 'single', swing: 'in-left' });
+      renderOpeningsControls();
+      updateRoomGeometry();
+      analyzeFengShui();
+    });
+
+    document.getElementById('btnAddDoubleDoor').addEventListener('click', () => {
+      state.doors.push({ id: state.nextDoorId++, wall: 'bottom', pos: 50, style: 'double', swing: 'in' });
+      renderOpeningsControls();
+      updateRoomGeometry();
+      analyzeFengShui();
+    });
+
+    document.getElementById('btnAddSingleWindow').addEventListener('click', () => {
+      state.windows.push({ id: state.nextWindowId++, wall: 'left', pos: 50, style: 'single' });
+      renderOpeningsControls();
+      updateRoomGeometry();
+      analyzeFengShui();
+    });
+
+    document.getElementById('btnAddDoubleWindow').addEventListener('click', () => {
+      state.windows.push({ id: state.nextWindowId++, wall: 'top', pos: 50, style: 'double' });
+      renderOpeningsControls();
+      updateRoomGeometry();
+      analyzeFengShui();
+    });
+
+    document.getElementById('toggleBagua').addEventListener('change', (e) => {
+      state.showBagua = e.target.checked;
+      updateRoomGeometry();
+    });
+
+    document.getElementById('toggleChi').addEventListener('change', (e) => {
+      state.showChi = e.target.checked;
+      updateRoomGeometry();
+    });
+
+    document.getElementById('btnAutoArrange').addEventListener('click', autoArrange);
+    document.getElementById('btnRecommend').addEventListener('click', recommendPlacements);
+    document.getElementById('btnGetAdvice').addEventListener('click', () => {
+      analyzeFengShui();
+      showToast('Feng Shui analysis refreshed!', '🧭');
+    });
+
+    // =========================================================================
+    // 12. INITIALIZE APP
+    // =========================================================================
+    renderBagua();
+    syncActiveButtons();
+    renderPalette();
+    renderOpeningsControls();
+    updateRoomGeometry();
+    autoArrange();
+  </script>
+</body>
+</html>
